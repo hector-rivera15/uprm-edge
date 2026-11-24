@@ -1,0 +1,29 @@
+
+let a = 10;
+let b = 5;
+let decimal = 2.5;
+
+print(a + b);
+print(a - b);
+print(a * b);
+print(a / b);
+print(a % b);
+
+print(a + decimal);
+print(a * decimal);
+
+print(-a);
+print(-(a + b));
+print(5 - -3);
+print(3 * -2);
+
+print(a == b);
+print(a != b);
+print(a > b);
+print(a < b);
+print(a >= b);
+print(a <= b);
+
+print(true);
+print(false);
+print("Hello UPRM");

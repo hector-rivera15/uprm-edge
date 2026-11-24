@@ -1,0 +1,36 @@
+
+let total = 0;
+
+// Test 1: For loop
+for (let i = 1; i <= 3; i = i + 1) {
+    total = total + i;
+}
+
+print(total);
+
+// Test 2: While with If/Else
+let x = 0;
+
+while (x < 3) {
+    if (x == 1) {
+        print("Middle");
+    } else {
+        print(x);
+    }
+
+    x = x + 1;
+}
+
+// Test 3: Nested For loops
+for (let i = 1; i <= 2; i = i + 1) {
+    for (let j = 1; j <= 2; j = j + 1) {
+        print(i * j);
+    }
+}
+
+// Test 4: False condition
+if (false) {
+    print("Wrong");
+} else {
+    print("Finished");
+}

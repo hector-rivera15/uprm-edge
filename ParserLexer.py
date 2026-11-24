@@ -809,25 +809,183 @@ def parse_source(source: str) -> Program:
         raise ValueError("Error: parser did not produce a program AST")
     return result
 
+# ---------------------------------------------------------------------------
+# Interpreter
 
+class Interpreter:
+
+    def __init__(self):
+        self.variables = {}
+
+    def execute(self, node):
+
+        if isinstance(node, Program):
+            for statement in node.statements:
+                self.execute(statement)
+
+        elif isinstance(node, Block):
+            for statement in node.statements:
+                self.execute(statement)
+
+        elif isinstance(node, If):
+            condition = self.evaluate(node.condition)
+
+            if condition:
+                self.execute(node.then_branch)
+
+            elif node.else_branch is not None:
+                self.execute(node.else_branch)
+
+        elif isinstance(node, While):
+            while self.evaluate(node.condition):
+                self.execute(node.body)
+
+        elif isinstance(node, For):
+            if node.initializer is not None:
+                self.execute(node.initializer)
+
+            while True:
+
+                if node.condition is not None:
+                    condition = self.evaluate(node.condition)
+
+                    if not condition:
+                        break
+
+                self.execute(node.body)
+
+                if node.update is not None:
+                    self.execute(node.update)
+
+        elif isinstance(node, LetDeclaration):
+            value = self.evaluate(node.initializer)
+            self.variables[node.name] = value
+
+
+        elif isinstance(node, Assignment):
+
+            if node.name not in self.variables:
+                raise ValueError(
+                    f"Error: undefined variable '{node.name}'"
+                )
+
+            value = self.evaluate(node.value)
+            self.variables[node.name] = value
+
+ 
+        elif isinstance(node, Print):
+            value = self.evaluate(node.expression)
+
+            if isinstance(value, bool):
+                print("true" if value else "false")
+            else:
+                print(value)
+
+        elif isinstance(node, ExpressionStatement):
+            self.evaluate(node.expression)
+
+        else:
+            raise ValueError(
+                f"Error: unsupported statement {type(node).__name__}"
+            )
+
+    def evaluate(self, node):
+
+        if isinstance(node, IntegerLiteral):
+            return node.value
+
+        elif isinstance(node, FloatLiteral):
+            return node.value
+
+        elif isinstance(node, BooleanLiteral):
+            return node.value
+
+        elif isinstance(node, StringLiteral):
+            return node.value
+
+        elif isinstance(node, Identifier):
+            if node.name not in self.variables:
+                raise ValueError(
+                    f"Error: undefined variable '{node.name}'"
+                )
+
+            return self.variables[node.name]
+
+        elif isinstance(node, Unary):
+            value = self.evaluate(node.operand)
+
+            if node.operator == "-":
+                return -value
+
+            raise ValueError(
+                f"Error: unsupported unary operator '{node.operator}'"
+            )
+
+        elif isinstance(node, Binary):
+            left = self.evaluate(node.left)
+            right = self.evaluate(node.right)
+
+            if node.operator == "+":
+                return left + right
+            elif node.operator == "-":
+                return left - right
+            elif node.operator == "*":
+                return left * right
+            elif node.operator == "/":
+                if right == 0:
+                    raise ValueError("Error: division by zero")
+                if type(left) is int and type(right) is int:
+                    return left // right
+                return left / right
+            elif node.operator == "%":
+                if right == 0:
+                    raise ValueError("Error: division by zero")
+                return left % right
+            elif node.operator == "==":
+                return left == right
+            elif node.operator == "!=":
+                return left != right
+            elif node.operator == "<":
+                return left < right
+            elif node.operator == ">":
+                return left > right
+            elif node.operator == "<=":
+                return left <= right
+            elif node.operator == ">=":
+                return left >= right
+            else:
+                raise ValueError(
+                    f"Error: unsupported operator '{node.operator}'"
+                )
+        else:
+            raise ValueError(
+                f"Error: unsupported expression {type(node).__name__}"
+            )
+
+    
 def main(argv: Optional[Tuple[str, ...]] = None) -> int:
-    """Run the parser command-line interface."""
 
     arguments = tuple(sys.argv[1:] if argv is None else argv)
+
     if len(arguments) != 1:
-        print("Usage: python ParserLexer.py <file>.uedge")
+        print("Error: expected one .uedge file", file=sys.stderr)
         return 1
 
     try:
         with open(arguments[0], "r", encoding="utf-8") as source_file:
-            parse_source(source_file.read())
+            source = source_file.read()
+
+        ast = parse_source(source)
+
+        interpreter = Interpreter()
+
+        interpreter.execute(ast)
+
     except (OSError, ValueError) as error:
-        print(error)
+        print(error, file=sys.stderr)
         return 1
 
-    print("Parse successful")
     return 0
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
