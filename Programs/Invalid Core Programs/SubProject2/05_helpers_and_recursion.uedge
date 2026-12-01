@@ -1,0 +1,23 @@
+// UPRM-Edge Subproject 2 sample: memory: annotated function using a recursive helper
+// The helper has no arrays and no annotation. Results include a negative number.
+// Model: int = 4 bytes, float = 4 bytes, 1kb = 1024 bytes. Only array(...) allocations count.
+// Budget applies to each call of the function separately; memory is released when the call returns.
+//
+// expected output:
+//   20
+//   -94
+// expected result: OK (exit code 0).
+
+func fact(n) {
+    if (n <= 1) {
+        return 1;
+    }
+    return n * fact(n - 1);
+}
+@memory(1kb)
+func compute(n) {
+    let tmp = array(int, 50);
+    return fact(n) - 100;
+}
+print(compute(5));
+print(compute(3));

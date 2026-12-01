@@ -1,0 +1,25 @@
+// UPRM-Edge Subproject 2 sample: memory: one annotated function, well under budget
+// Arrays plus ordinary computation inside an annotated function; a call result used afterwards.
+// Model: int = 4 bytes, float = 4 bytes, 1kb = 1024 bytes. Only array(...) allocations count.
+// Budget applies to each call of the function separately; memory is released when the call returns.
+//
+// expected output:
+//   110
+//   10
+//   done
+// expected result: OK (exit code 0).
+
+@memory(8kb)
+func bufferReport(samples) {
+    let raw = array(int, 600);
+    let scaled = array(float, 300);
+    let total = 0;
+    for (let i = 1; i <= samples; i = i + 1) {
+        total = total + i * 2;
+    }
+    print(total);
+    return total;
+}
+let result = bufferReport(10);
+print(result - 100);
+print("done");

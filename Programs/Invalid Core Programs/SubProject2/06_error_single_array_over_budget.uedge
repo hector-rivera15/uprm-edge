@@ -1,0 +1,17 @@
+// UPRM-Edge Subproject 2 sample: memory error: one array larger than the budget
+// 4000 bytes requested against a 2kb budget. The call comes first so nothing is printed before the error.
+// Model: int = 4 bytes, float = 4 bytes, 1kb = 1024 bytes. Only array(...) allocations count.
+// Budget applies to each call of the function separately; memory is released when the call returns.
+//
+// expected output:
+//   (nothing)
+// expected result: ERROR (memory budget exceeded) - message on stderr, exit code 1.
+
+@memory(2kb)
+func oversized() {
+    let big = array(int, 1000);
+    print("unreachable");
+    return 0;
+}
+print(oversized());
+print("unreachable too");

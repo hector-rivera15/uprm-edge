@@ -1,0 +1,45 @@
+// UPRM-Edge Subproject 2 sample: memory: several functions with different budgets
+// Three annotated functions (2kb, 16kb, 64kb) and an unannotated helper, called in sequence.
+// Model: int = 4 bytes, float = 4 bytes, 1kb = 1024 bytes. Only array(...) allocations count.
+// Budget applies to each call of the function separately; memory is released when the call returns.
+//
+// expected output:
+//   tiny
+//   1
+//   medium
+//   0
+//   large
+//   10
+// expected result: OK (exit code 0).
+
+func clamp(x, lo, hi) {
+    if (x < lo) {
+        return lo;
+    }
+    if (x > hi) {
+        return hi;
+    }
+    return x;
+}
+@memory(2kb)
+func tiny() {
+    let a = array(int, 100);
+    print("tiny");
+    return 1;
+}
+@memory(16kb)
+func medium() {
+    let a = array(int, 1000);
+    let b = array(float, 1000);
+    print("medium");
+    return clamp(-5, 0, 10);
+}
+@memory(64kb)
+func large() {
+    let a = array(float, 10000);
+    print("large");
+    return clamp(50, 0, 10);
+}
+print(tiny());
+print(medium());
+print(large());

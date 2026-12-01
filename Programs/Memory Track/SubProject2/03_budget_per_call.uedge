@@ -1,0 +1,24 @@
+// UPRM-Edge Subproject 2 sample: memory: the budget applies to each call, not to the total
+// One call allocates 1200 bytes against a 2kb budget. Five calls allocate 6000 bytes in total,
+// which is fine because memory is released when each call returns.
+// Model: int = 4 bytes, float = 4 bytes, 1kb = 1024 bytes. Only array(...) allocations count.
+// Budget applies to each call of the function separately; memory is released when the call returns.
+//
+// expected output:
+//   1
+//   4
+//   9
+//   16
+//   25
+//   released
+// expected result: OK (exit code 0).
+
+@memory(2kb)
+func window(n) {
+    let buf = array(int, 300);
+    return n * n;
+}
+for (let i = 1; i <= 5; i = i + 1) {
+    print(window(i));
+}
+print("released");

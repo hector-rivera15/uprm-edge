@@ -1,0 +1,26 @@
+// UPRM-Edge Subproject 2 sample: memory: an annotated function calling another annotated function
+// Each function stays within its own budget, and the pair also fits if the callee were charged to the caller.
+// Model: int = 4 bytes, float = 4 bytes, 1kb = 1024 bytes. Only array(...) allocations count.
+// Budget applies to each call of the function separately; memory is released when the call returns.
+//
+// expected output:
+//   5
+//   10
+//   -3
+//   -6
+// expected result: OK (exit code 0).
+
+@memory(4kb)
+func inner(x) {
+    let b = array(int, 500);
+    return x + 1;
+}
+@memory(8kb)
+func outer(x) {
+    let a = array(int, 1000);
+    let r = inner(x);
+    print(r);
+    return r * 2;
+}
+print(outer(4));
+print(outer(-4));

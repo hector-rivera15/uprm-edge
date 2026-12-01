@@ -1,0 +1,20 @@
+// UPRM-Edge Subproject 2 sample: memory error: each array fits, the total does not
+// Four arrays of 1600 bytes each (6400 total) against a 4kb budget.
+// Model: int = 4 bytes, float = 4 bytes, 1kb = 1024 bytes. Only array(...) allocations count.
+// Budget applies to each call of the function separately; memory is released when the call returns.
+//
+// expected output:
+//   (nothing)
+// expected result: ERROR (memory budget exceeded) - message on stderr, exit code 1.
+
+@memory(4kb)
+func many() {
+    let a = array(int, 400);
+    let b = array(int, 400);
+    let c = array(int, 400);
+    let d = array(int, 400);
+    print("unreachable");
+    return 0;
+}
+print(many());
+print("unreachable too");

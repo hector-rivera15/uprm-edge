@@ -1,0 +1,21 @@
+// UPRM-Edge Subproject 2 sample: memory error: the called function exceeds its own budget
+// The caller is within budget; the callee allocates 4000 bytes against a 1kb budget.
+// Model: int = 4 bytes, float = 4 bytes, 1kb = 1024 bytes. Only array(...) allocations count.
+// Budget applies to each call of the function separately; memory is released when the call returns.
+//
+// expected output:
+//   (nothing)
+// expected result: ERROR (memory budget exceeded) - message on stderr, exit code 1.
+
+@memory(1kb)
+func callee() {
+    let big = array(int, 1000);
+    return 1;
+}
+@memory(8kb)
+func caller() {
+    let a = array(int, 100);
+    return callee();
+}
+print(caller());
+print("unreachable");
