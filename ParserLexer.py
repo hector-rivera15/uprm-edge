@@ -810,6 +810,146 @@ def parse_source(source: str) -> Program:
     return result
 
 
+# ---------------------------------------------------------------------------
+# Interpreter
+
+
+class RuntimeExecutionError(Exception):
+    """Represents an error during UPRM-Edge program execution."""
+    pass
+
+class Environment:
+    """Stores variables and their runtime values."""
+
+    
+    def __init__(self, parent=None):
+        self.variables = {}
+        self.parent = parent
+    
+    def declare(self, name, value):
+        self.variables[name] = value
+    
+    
+    def get(self, name):
+        if name in self.variables:
+            return self.variables[name]
+
+        if self.parent is not None:
+            return self.parent.get(name)
+
+        raise RuntimeExecutionError(
+            f"Error: undefined variable '{name}'"
+        )
+    
+    
+    def assign(self, name, value):
+        if name in self.variables:
+            self.variables[name] = value
+
+        elif self.parent is not None:
+            self.parent.assign(name, value)
+
+        else:
+            raise RuntimeExecutionError(
+                f"Error: undefined variable '{name}'"
+            )
+
+
+def evaluate(node, env, runtime=None):
+    """Evaluates an expression AST node and returns its value."""
+
+    if isinstance(node, IntegerLiteral):
+        return node.value
+
+    if isinstance(node, FloatLiteral):
+        return node.value
+
+    if isinstance(node, BooleanLiteral):
+        return node.value
+
+    if isinstance(node, StringLiteral):
+        return node.value
+
+    if isinstance(node, Identifier):
+        return env.get(node.name)
+    
+    if isinstance(node, Unary):
+        operand = evaluate(node.operand, env, runtime)
+
+        if node.operator == "-":
+            return -operand
+
+    if isinstance(node, Binary):
+        left = evaluate(node.left, env, runtime)
+        right = evaluate(node.right, env, runtime)
+
+        if node.operator == "+":
+            return left + right
+
+        if node.operator == "-":
+            return left - right
+
+        if node.operator == "*":
+            return left * right
+        
+        if node.operator == "/":
+            if right == 0:
+                raise RuntimeExecutionError(
+                    "Error: division by zero"
+                )
+
+            if type(left) is int and type(right) is int:
+                return left // right
+
+            return left / right
+
+        if node.operator == "%":
+            if right == 0:
+                raise RuntimeExecutionError(
+                    "Error: division by zero"
+                )
+
+            return left % right
+        
+        if node.operator == "==":
+            return left == right
+
+        if node.operator == "!=":
+            return left != right
+
+        if node.operator == "<":
+            return left < right
+
+        if node.operator == ">":
+            return left > right
+
+        if node.operator == "<=":
+            return left <= right
+
+        if node.operator == ">=":
+            return left >= right
+
+    if isinstance(node, Call):
+        if runtime is None:
+            raise RuntimeExecutionError(
+                "Error: function execution is unavailable"
+            )
+
+        return runtime.call(
+            node.callee.name,
+            node.arguments,
+            env
+        )
+
+        
+    raise RuntimeExecutionError(
+        f"Error: unsupported expression '{type(node).__name__}'"
+    )
+
+# ---------------------------------------------------------------------------
+# Main
+
+
 def main(argv: Optional[Tuple[str, ...]] = None) -> int:
     """Run the parser command-line interface."""
 
