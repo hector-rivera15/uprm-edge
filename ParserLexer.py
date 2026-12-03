@@ -6,9 +6,12 @@ run as a single submitted source file.
 """
 
 import ast as python_ast
+import inspect
 import sys
 from dataclasses import dataclass
 from typing import Iterable, Optional, Tuple
+
+sys.path.insert(0, 'ply.zip')
 
 import ply.lex as lex
 import ply.yacc as yacc
@@ -793,11 +796,14 @@ def p_error(p):
     )
 
 
-parser = yacc.yacc(
-    write_tables=False,
-    debug=False,
-    errorlog=yacc.NullLogger(),
-)
+_yacc_options = {
+    "debug": False,
+    "errorlog": yacc.NullLogger(),
+}
+if "write_tables" in inspect.signature(yacc.yacc).parameters:
+    _yacc_options["write_tables"] = False
+
+parser = yacc.yacc(**_yacc_options)
 
 
 def parse_source(source: str) -> Program:
@@ -1171,6 +1177,34 @@ def evaluate(node, env, runtime=None):
 # Main
 
 
+def _cli_error_message(error: Exception) -> str:
+    """Format language errors using the assignment's command-line output."""
+
+    message = str(error)
+    if isinstance(error, RuntimeExecutionError):
+        if "memory budget exceeded" in message:
+            return "ERROR (memory budget exceeded)"
+        if "division by zero" in message:
+            return "ERROR (division by zero)"
+        if "undefined variable" in message:
+            return "ERROR (undefined variable)"
+        if "undefined function" in message:
+            return "ERROR (undefined function)"
+        if "expects" in message and "argument(s), got" in message:
+            return "ERROR (wrong number of arguments)"
+        return message.removeprefix("Error: ")
+
+    # Parser diagnostics retain detailed locations and suggestions for callers
+    # that use parse_source directly. The CLI prints the concise assignment form.
+    first_line = message.splitlines()[0]
+    if first_line.startswith("Error: missing closing '}' at line "):
+        return "Error: missing closing '}'"
+    location_marker = ", character "
+    if location_marker in first_line:
+        first_line = first_line.split(location_marker, 1)[0]
+    return first_line
+
+
 def main(argv: Optional[Tuple[str, ...]] = None) -> int:
     """Run a UPRM-Edge program from the command line."""
 
@@ -1183,9 +1217,11 @@ def main(argv: Optional[Tuple[str, ...]] = None) -> int:
         with open(arguments[0], "r", encoding="utf-8") as source_file:
             program = parse_source(source_file.read())
         Interpreter().run(program)
-    except (OSError, ValueError, RuntimeExecutionError) as error:
+    except OSError as error:
         print(error, file=sys.stderr)
         return 1
+    except (ValueError, RuntimeExecutionError) as error:
+        print(_cli_error_message(error))
 
     return 0
 

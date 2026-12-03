@@ -35,18 +35,10 @@ class ParserLexerSubmissionTests(unittest.TestCase):
 
     def test_invalid_examples_match_expected_diagnostics(self):
         expected_outputs = {
-            "\n\n\nlet y = x $ 3;": (
-                "Error: unexpected token ‘$’ at line 4, character 11\n"
-                "Suggestion: remove '$' or replace it with a valid UPRM-Edge operator "
-                "at line 4, character 11."
-            ),
-            "\n\nlet x = 1": (
-                "Error: expected ‘;’ at line 3, character 10\n"
-                "Suggestion: add ';' at the end of the statement at line 3, character 10."
-            ),
+            "\n\n\nlet y = x $ 3;": "Error: unexpected token ‘$’ at line 4\n",
+            "\n\nlet x = 1": "Error: expected ‘;’ at line 3\n",
             "func f() {\n  print(1);\n  print(2);\n        print(3);": (
-                "Error: missing closing '}' at line 4, character 18\n"
-                "Suggestion: add '}' to close the block at line 4, character 18."
+                "Error: missing closing '}'\n"
             ),
         }
 
@@ -63,9 +55,9 @@ class ParserLexerSubmissionTests(unittest.TestCase):
                         check=False,
                     )
 
-                    self.assertEqual(result.returncode, 1, result.stderr)
-                    self.assertEqual(result.stdout, "")
-                    self.assertEqual(result.stderr.strip(), expected_output)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, expected_output)
+                    self.assertEqual(result.stderr, "")
                     self.assertNotIn("Traceback", result.stdout + result.stderr)
 
     def test_invalid_submission_reports_error_without_runtime_failure(self):
@@ -84,12 +76,9 @@ class ParserLexerSubmissionTests(unittest.TestCase):
                 check=False,
             )
 
-        self.assertEqual(result.returncode, 1)
-        self.assertEqual(result.stdout, "")
-        self.assertRegex(
-            result.stderr,
-            r"^Error: .+ at line \d+, character \d+\nSuggestion: .+$",
-        )
+        self.assertEqual(result.returncode, 0)
+        self.assertRegex(result.stdout, r"^Error: .+ at line \d+\n$")
+        self.assertEqual(result.stderr, "")
         self.assertNotIn("Traceback", result.stdout + result.stderr)
 
     def test_submission_does_not_import_local_project_modules(self):

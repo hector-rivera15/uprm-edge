@@ -40,10 +40,12 @@ The selected extension is Memory-Aware. The interpreter supports annotations suc
 `@memory(40kb)` before a function and array expressions such as
 `array(int, 1000)`. Integer and float arrays count as 4 bytes per element; their
 allocations are checked against the annotated function's budget on each call.
-Memory-use errors are written to stderr and exit with code 1.
+Memory-budget failures print `ERROR (memory budget exceeded)` and stop the
+current run.
 
 ## Validation
 
 After installing dependencies, run the tests and execute `.uedge` programs through
-the CLI. Program output goes to stdout. Syntax and runtime errors go to stderr and
-exit with code 1 without a Python traceback.
+the CLI. Program output and concise syntax/runtime language errors go to stdout.
+Language errors stop the run and exit with code 0 without a Python traceback;
+file and usage errors go to stderr and exit with code 1.

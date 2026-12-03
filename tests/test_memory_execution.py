@@ -49,28 +49,31 @@ class MemoryExecutionTests(unittest.TestCase):
             "04_nested_budgets.uedge": ("5\n10\n-3\n-6\n", None),
             "05_helpers_and_recursion.uedge": ("20\n-94\n", None),
             "06_error_single_array_over_budget.uedge": (
-                "",
-                "oversized",
+                "ERROR (memory budget exceeded)\n",
+                True,
             ),
-            "07_error_total_over_budget.uedge": ("", "many"),
-            "08_error_callee_over_budget.uedge": ("", "callee"),
+            "07_error_total_over_budget.uedge": (
+                "ERROR (memory budget exceeded)\n",
+                True,
+            ),
+            "08_error_callee_over_budget.uedge": (
+                "ERROR (memory budget exceeded)\n",
+                True,
+            ),
         }
 
-        for filename, (expected_stdout, failed_function) in examples.items():
+        for filename, (expected_stdout, is_error) in examples.items():
             with self.subTest(program=filename):
                 result = self.run_program(MEMORY_PROGRAMS / filename)
 
-                if failed_function is None:
+                if not is_error:
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(result.stdout, expected_stdout)
                     self.assertEqual(result.stderr, "")
                 else:
-                    self.assertEqual(result.returncode, 1)
+                    self.assertEqual(result.returncode, 0)
                     self.assertEqual(result.stdout, expected_stdout)
-                    self.assertIn(
-                        f"Error: @memory budget exceeded in '{failed_function}'",
-                        result.stderr,
-                    )
+                    self.assertEqual(result.stderr, "")
                 self.assertNotIn("Traceback", result.stdout + result.stderr)
 
     def test_budget_is_cumulative_within_a_call(self):
@@ -84,10 +87,9 @@ class MemoryExecutionTests(unittest.TestCase):
             "allocate();\n"
         )
 
-        self.assertEqual(result.returncode, 1)
-        self.assertEqual(result.stdout, "")
-        self.assertIn("Error: @memory budget exceeded in 'allocate'", result.stderr)
-        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "ERROR (memory budget exceeded)\n")
+        self.assertEqual(result.stderr, "")
 
     def test_multiple_memory_annotations_use_the_tightest_budget(self):
         result = self.run_source(
@@ -99,17 +101,16 @@ class MemoryExecutionTests(unittest.TestCase):
             "allocate();\n"
         )
 
-        self.assertEqual(result.returncode, 1)
-        self.assertEqual(result.stdout, "")
-        self.assertIn("Error: @memory budget exceeded in 'allocate'", result.stderr)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "ERROR (memory budget exceeded)\n")
+        self.assertEqual(result.stderr, "")
 
-    def test_runtime_errors_are_written_to_stderr(self):
+    def test_runtime_errors_use_the_language_output(self):
         result = self.run_source("print(1 / 0);\n")
 
-        self.assertEqual(result.returncode, 1)
-        self.assertEqual(result.stdout, "")
-        self.assertIn("Error: division by zero", result.stderr)
-        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "ERROR (division by zero)\n")
+        self.assertEqual(result.stderr, "")
 
     def run_program(self, path):
         return subprocess.run(
