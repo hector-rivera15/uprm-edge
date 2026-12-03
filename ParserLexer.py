@@ -818,6 +818,31 @@ class RuntimeExecutionError(Exception):
     """Represents an error during UPRM-Edge program execution."""
     pass
 
+
+@dataclass(frozen=True)
+class ArrayValue:
+    """Stores the type and length of an allocated array."""
+
+    element_type: str
+    length: int
+
+
+@dataclass
+class _FunctionFrame:
+    """Tracks array usage for one active function call."""
+
+    name: str
+    budget_bytes: Optional[int]
+    allocated_bytes: int = 0
+
+
+class _ReturnSignal(Exception):
+    """Stops a function body and carries its return value."""
+
+    def __init__(self, value):
+        self.value = value
+
+
 class Environment:
     """Stores variables and their runtime values."""
 
@@ -853,6 +878,202 @@ class Environment:
             raise RuntimeExecutionError(
                 f"Error: undefined variable '{name}'"
             )
+
+
+class Interpreter:
+    """Executes UPRM-Edge programs, including per-call memory budgets."""
+
+    _ARRAY_ELEMENT_BYTES = {"int": 4, "float": 4}
+    _MEMORY_UNIT_BYTES = {"kb": 1024, "mb": 1024 * 1024}
+
+    def __init__(self):
+        self.environment = Environment()
+        self.functions = {}
+        self._frames = []
+
+    def run(self, program: Program):
+        # Start execution with the program's top-level scope.
+        self.execute(program, self.environment)
+
+    def execute(self, node, env=None):
+        if env is None:
+            env = self.environment
+
+        # Run statements in order, using the same scope for each block.
+        if isinstance(node, Program):
+            for statement in node.statements:
+                self.execute(statement, env)
+            return
+
+        if isinstance(node, Block):
+            for statement in node.statements:
+                self.execute(statement, env)
+            return
+
+        # Save definitions until a call uses them.
+        if isinstance(node, FunctionDeclaration):
+            if node.name in self.functions:
+                raise RuntimeExecutionError(
+                    f"Error: function '{node.name}' is already defined"
+                )
+            self.functions[node.name] = node
+            return
+
+        if isinstance(node, LetDeclaration):
+            env.declare(node.name, evaluate(node.initializer, env, self))
+            return
+
+        if isinstance(node, Assignment):
+            value = evaluate(node.value, env, self)
+            env.assign(node.name, value)
+            return
+
+        if isinstance(node, Print):
+            value = evaluate(node.expression, env, self)
+            if isinstance(value, bool):
+                print("true" if value else "false")
+            else:
+                print(value)
+            return
+
+        if isinstance(node, ExpressionStatement):
+            evaluate(node.expression, env, self)
+            return
+
+        # Choose a branch or repeat a body based on its condition.
+        if isinstance(node, If):
+            if evaluate(node.condition, env, self):
+                self.execute(node.then_branch, env)
+            elif node.else_branch is not None:
+                self.execute(node.else_branch, env)
+            return
+
+        if isinstance(node, While):
+            while evaluate(node.condition, env, self):
+                self.execute(node.body, env)
+            return
+
+        if isinstance(node, For):
+            # A missing condition means the loop has no built-in stopping test.
+            if node.initializer is not None:
+                self.execute(node.initializer, env)
+            while node.condition is None or evaluate(node.condition, env, self):
+                self.execute(node.body, env)
+                if node.update is not None:
+                    self.execute(node.update, env)
+            return
+
+        if isinstance(node, Return):
+            # Unwind the current function call with its return value.
+            if not self._frames:
+                raise RuntimeExecutionError(
+                    "Error: return used outside a function"
+                )
+            value = (
+                evaluate(node.value, env, self)
+                if node.value is not None
+                else None
+            )
+            raise _ReturnSignal(value)
+
+        raise RuntimeExecutionError(
+            f"Error: unsupported statement '{type(node).__name__}'"
+        )
+
+    def call(self, name, arguments, caller_env):
+        # Arrays are built-ins; other calls must match a declared function.
+        if name == "array":
+            return self._allocate_array(arguments, caller_env)
+
+        function = self.functions.get(name)
+        if function is None:
+            raise RuntimeExecutionError(
+                f"Error: undefined function '{name}'"
+            )
+        if len(arguments) != len(function.parameters):
+            raise RuntimeExecutionError(
+                f"Error: function '{name}' expects {len(function.parameters)} "
+                f"argument(s), got {len(arguments)}"
+            )
+
+        values = [evaluate(argument, caller_env, self) for argument in arguments]
+        budget_bytes = self._function_budget(function)
+        frame = _FunctionFrame(name=name, budget_bytes=budget_bytes)
+        # Function locals only contain parameters and declarations in this call.
+        local_env = Environment()
+        for parameter, value in zip(function.parameters, values):
+            local_env.declare(parameter, value)
+
+        # Each call gets its own budget, including recursive calls.
+        self._frames.append(frame)
+        try:
+            try:
+                self.execute(function.body, local_env)
+            except _ReturnSignal as result:
+                return result.value
+            return None
+        finally:
+            # Remove the call's usage when it returns, even if it fails.
+            self._frames.pop()
+
+    def _function_budget(self, function):
+        # Each annotation gives an upper limit, so use the tightest one.
+        annotations = [
+            annotation
+            for annotation in function.annotations
+            if isinstance(annotation, MemoryAnnotation)
+        ]
+        if not annotations:
+            return None
+        budgets = []
+        for annotation in annotations:
+            unit = annotation.unit.lower()
+            if unit not in self._MEMORY_UNIT_BYTES:
+                raise RuntimeExecutionError(
+                    f"Error: unsupported @memory unit '{annotation.unit}' "
+                    f"in '{function.name}'"
+                )
+            budgets.append(
+                annotation.amount * self._MEMORY_UNIT_BYTES[unit]
+            )
+        return min(budgets)
+
+    def _allocate_array(self, arguments, env):
+        # Check the array type and size before counting its bytes.
+        if len(arguments) != 2:
+            raise RuntimeExecutionError(
+                "Error: array expects an element type and a length"
+            )
+
+        element_type_node = arguments[0]
+        if not isinstance(element_type_node, Identifier):
+            raise RuntimeExecutionError(
+                "Error: array element type must be 'int' or 'float'"
+            )
+        element_type = element_type_node.name
+        if element_type not in self._ARRAY_ELEMENT_BYTES:
+            raise RuntimeExecutionError(
+                f"Error: unsupported array element type '{element_type}'"
+            )
+
+        length = evaluate(arguments[1], env, self)
+        if type(length) is not int or length < 0:
+            raise RuntimeExecutionError(
+                "Error: array length must be a non-negative integer"
+            )
+
+        allocation_bytes = length * self._ARRAY_ELEMENT_BYTES[element_type]
+        if self._frames:
+            # Charge the allocation to the function that created the array.
+            frame = self._frames[-1]
+            if frame.budget_bytes is not None:
+                frame.allocated_bytes += allocation_bytes
+                if frame.allocated_bytes > frame.budget_bytes:
+                    raise RuntimeExecutionError(
+                        f"Error: @memory budget exceeded in '{frame.name}'"
+                    )
+
+        return ArrayValue(element_type=element_type, length=length)
 
 
 def evaluate(node, env, runtime=None):
@@ -951,21 +1172,21 @@ def evaluate(node, env, runtime=None):
 
 
 def main(argv: Optional[Tuple[str, ...]] = None) -> int:
-    """Run the parser command-line interface."""
+    """Run a UPRM-Edge program from the command line."""
 
     arguments = tuple(sys.argv[1:] if argv is None else argv)
     if len(arguments) != 1:
-        print("Usage: python ParserLexer.py <file>.uedge")
+        print("Error: expected one .uedge file", file=sys.stderr)
         return 1
 
     try:
         with open(arguments[0], "r", encoding="utf-8") as source_file:
-            parse_source(source_file.read())
-    except (OSError, ValueError) as error:
-        print(error)
+            program = parse_source(source_file.read())
+        Interpreter().run(program)
+    except (OSError, ValueError, RuntimeExecutionError) as error:
+        print(error, file=sys.stderr)
         return 1
 
-    print("Parse successful")
     return 0
 
 

@@ -29,40 +29,44 @@ class ParserLexerSubmissionTests(unittest.TestCase):
             )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "Parse successful")
+        self.assertEqual(result.stdout, "14\n20\n3\n0\n1\n2\n3\n4\n")
+        self.assertEqual(result.stderr, "")
         self.assertNotIn("Traceback", result.stderr)
 
     def test_invalid_examples_match_expected_diagnostics(self):
         expected_outputs = {
-            "01_illegal_character.uedge": (
+            "\n\n\nlet y = x $ 3;": (
                 "Error: unexpected token ‘$’ at line 4, character 11\n"
                 "Suggestion: remove '$' or replace it with a valid UPRM-Edge operator "
                 "at line 4, character 11."
             ),
-            "02_missing_semicolon.uedge": (
+            "\n\nlet x = 1": (
                 "Error: expected ‘;’ at line 3, character 10\n"
                 "Suggestion: add ';' at the end of the statement at line 3, character 10."
             ),
-            "03_unbalanced_braces.uedge": (
+            "func f() {\n  print(1);\n  print(2);\n        print(3);": (
                 "Error: missing closing '}' at line 4, character 18\n"
                 "Suggestion: add '}' to close the block at line 4, character 18."
             ),
         }
 
-        for filename, expected_output in expected_outputs.items():
-            with self.subTest(program=filename):
-                program = ROOT / "Programs" / "Invalid Core Programs" / filename
-                result = subprocess.run(
-                    [sys.executable, str(SUBMISSION), str(program)],
-                    cwd=ROOT,
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
+        with tempfile.TemporaryDirectory() as directory:
+            program = Path(directory) / "invalid.uedge"
+            for source, expected_output in expected_outputs.items():
+                with self.subTest(source=source):
+                    program.write_text(source, encoding="utf-8")
+                    result = subprocess.run(
+                        [sys.executable, str(SUBMISSION), str(program)],
+                        cwd=ROOT,
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
 
-                self.assertEqual(result.returncode, 1, result.stderr)
-                self.assertEqual(result.stdout.strip(), expected_output)
-                self.assertNotIn("Traceback", result.stdout + result.stderr)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    self.assertEqual(result.stderr.strip(), expected_output)
+                    self.assertNotIn("Traceback", result.stdout + result.stderr)
 
     def test_invalid_submission_reports_error_without_runtime_failure(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -81,8 +85,9 @@ class ParserLexerSubmissionTests(unittest.TestCase):
             )
 
         self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
         self.assertRegex(
-            result.stdout,
+            result.stderr,
             r"^Error: .+ at line \d+, character \d+\nSuggestion: .+$",
         )
         self.assertNotIn("Traceback", result.stdout + result.stderr)

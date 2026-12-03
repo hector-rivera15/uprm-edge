@@ -14,7 +14,7 @@ python -m pip install -r requirements.txt
 
 ## Usage
 
-Pass exactly one UPRM-Edge source file to the parser:
+Run exactly one UPRM-Edge source file through the interpreter:
 
 ```bash
 python ParserLexer.py prueba.uedge
@@ -22,7 +22,7 @@ python ParserLexer.py prueba.uedge
 
 For the Moodle submission, copy and paste the contents of `ParserLexer.py` after
 installing PLY from `requirements.txt`. The file includes the lexer, AST
-definitions, parser, and CLI.
+definitions, parser, interpreter, and CLI.
 
 ## Repository layout
 
@@ -36,13 +36,14 @@ definitions, parser, and CLI.
 
 ## Selected track
 
-The selected extension is Memory-Aware. The public examples use annotations such as
+The selected extension is Memory-Aware. The interpreter supports annotations such as
 `@memory(40kb)` before a function and array expressions such as
-`array(int, 1000)`. At this stage, the parser must recognize the syntax; it does not
-enforce memory budgets or execute programs.
+`array(int, 1000)`. Integer and float arrays count as 4 bytes per element; their
+allocations are checked against the annotated function's budget on each call.
+Memory-use errors are written to stderr and exit with code 1.
 
 ## Validation
 
-After installing dependencies, run the parser against the supplied `.uedge` files.
-Valid programs should be accepted, while invalid programs should be rejected with a
-line-aware error and no Python traceback.
+After installing dependencies, run the tests and execute `.uedge` programs through
+the CLI. Program output goes to stdout. Syntax and runtime errors go to stderr and
+exit with code 1 without a Python traceback.

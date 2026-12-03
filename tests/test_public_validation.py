@@ -18,6 +18,16 @@ def lex_source(source):
     return result
 
 
+def invalid_program_path(filename):
+    matches = list((PROGRAMS / "Invalid Core Programs").rglob(filename))
+    if len(matches) != 1:
+        raise AssertionError(
+            f"expected one invalid-program fixture named {filename!r}, "
+            f"found {len(matches)}"
+        )
+    return matches[0]
+
+
 class PublicProgramValidationTests(unittest.TestCase):
     # Valid programs must lex cleanly and use every core token type.
     def test_valid_core_programs_lex_without_errors(self):
@@ -112,11 +122,9 @@ class PublicProgramValidationTests(unittest.TestCase):
             ("01_illegal_character.uedge", "let y = x $ 3;", "unexpected token"),
             ("04_unterminated_string.uedge", 'print("hello);', "malformed string"),
         )
-        invalid_programs = PROGRAMS / "Invalid Core Programs"
-
         for filename, source_fragment, message in cases:
             with self.subTest(program=filename):
-                source = (invalid_programs / filename).read_text(encoding="utf-8")
+                source = invalid_program_path(filename).read_text(encoding="utf-8")
                 expected_line = next(
                     number
                     for number, line in enumerate(source.splitlines(), start=1)
@@ -136,11 +144,33 @@ class PublicProgramValidationTests(unittest.TestCase):
     # Memory track programs are syntactically valid (the budget is checked in
     # Subproject 2). Fails until the track syntax is added.
     def test_memory_track_programs_parse(self):
-        self.assert_programs_parse(PROGRAMS / "Memory Track")
+        self.assert_programs_parse(
+            PROGRAMS / "Memory Track",
+            excluded_names={
+                "03_missing_parameter.uedge",
+                "04_missing_unit.uedge",
+            },
+        )
 
-    def assert_programs_parse(self, folder):
+    def test_invalid_memory_track_annotations_are_rejected(self):
+        examples = (
+            ("03_missing_parameter.uedge", "malformed @memory annotation"),
+            ("04_missing_unit.uedge", "malformed @memory annotation"),
+        )
+        folder = PROGRAMS / "Memory Track" / "SubProject1"
+
+        for filename, message in examples:
+            with self.subTest(program=filename):
+                source = (folder / filename).read_text(encoding="utf-8")
+                lexer.lineno = 1
+                with self.assertRaisesRegex(ValueError, message):
+                    parser.parse(source, lexer=lexer)
+
+    def assert_programs_parse(self, folder, excluded_names=()):
         paths = sorted(
-            path for path in folder.glob("*.uedge") if "syntax_error" not in path.name
+            path
+            for path in folder.rglob("*.uedge")
+            if "syntax_error" not in path.name and path.name not in excluded_names
         )
         self.assertTrue(paths)
 
@@ -157,11 +187,9 @@ class PublicProgramValidationTests(unittest.TestCase):
             ("05_annotation_missing_argument.uedge", 3),
             ("06_missing_paren.uedge", 3),
         )
-        invalid_programs = PROGRAMS / "Invalid Core Programs"
-
         for filename, expected_line in cases:
             with self.subTest(program=filename):
-                source = (invalid_programs / filename).read_text(encoding="utf-8")
+                source = invalid_program_path(filename).read_text(encoding="utf-8")
                 lexer.lineno = 1
                 with self.assertRaisesRegex(
                     ValueError,
@@ -177,11 +205,9 @@ class PublicProgramValidationTests(unittest.TestCase):
             ("09_unsupported_annotation.uedge", 2),
             ("10_trailing_call_comma.uedge", 2),
         )
-        invalid_programs = PROGRAMS / "Invalid Core Programs"
-
         for filename, expected_line in cases:
             with self.subTest(program=filename):
-                source = (invalid_programs / filename).read_text(encoding="utf-8")
+                source = invalid_program_path(filename).read_text(encoding="utf-8")
                 lexer.lineno = 1
                 with self.assertRaisesRegex(
                     ValueError,
@@ -191,11 +217,9 @@ class PublicProgramValidationTests(unittest.TestCase):
                     parser.parse(source, lexer=lexer)
 
     def test_unclosed_block_reports_expected_message(self):
-        source = (
-            PROGRAMS
-            / "Invalid Core Programs"
-            / "03_unbalanced_braces.uedge"
-        ).read_text(encoding="utf-8")
+        source = invalid_program_path("03_unbalanced_braces.uedge").read_text(
+            encoding="utf-8"
+        )
 
         lexer.lineno = 1
         with self.assertRaisesRegex(
